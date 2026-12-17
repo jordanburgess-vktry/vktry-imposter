@@ -424,10 +424,10 @@ const S={
   imps:store.get("imps",1), randomImps:store.get("randomImps",false),
   hints:store.get("hints",true), catHint:store.get("catHint",false), timer:store.get("timer",false), mins:store.get("mins",5),
   cats:store.get("cats",DEFAULT_CATS).filter(c=>CAT[c]), played:store.get("played",[]),
-  scores:store.get("scores",{}), rounds:store.get("rounds",0),
+  scores:store.get("scores",{}), rounds:store.get("rounds",0), streak:store.get("streak",{}),
 };
 if(!S.cats.length)S.cats=[...DEFAULT_CATS];
-function save(){for(const k of ["players","imps","randomImps","hints","catHint","timer","mins","cats","played","scores","rounds"])store.set(k,S[k])}
+function save(){for(const k of ["players","imps","randomImps","hints","catHint","timer","mins","cats","played","scores","rounds","streak"])store.set(k,S[k])}
 let G=null; // current game
 
 const $=s=>document.querySelector(s);
@@ -524,6 +524,18 @@ $("#cat-toggle").onclick=()=>{S.cats=S.cats.length===CATEGORIES.length?[]:CATEGO
 /* ---------- Game ---------- */
 const rand=n=>Math.floor(Math.random()*n);
 const joinNames=n=>n.length<2?n.join(""):n.slice(0,-1).join(", ")+" & "+n.at(-1);
+const MAX_IMP_STREAK=2; // nobody is imposter more than this many rounds in a row
+// Random imposters, leaving out anyone who has been imposter in each of the last MAX_IMP_STREAK
+// rounds. streak[name] = rounds in a row that player has just been imposter.
+function pickImposters(players,count,streak){
+  const all=shuffle(players.map((_,i)=>i));
+  const open=all.filter(i=>(streak[players[i]]||0)<MAX_IMP_STREAK);
+  const rested=all.filter(i=>(streak[players[i]]||0)>=MAX_IMP_STREAK);
+  return [...open,...rested].slice(0,count).sort((a,b)=>a-b); // rested only if too few are open
+}
+function nextStreak(players,imps,streak){
+  return Object.fromEntries(players.map((p,i)=>[p,imps.includes(i)?(streak[p]||0)+1:0]));
+}
 function shuffle(a){a=[...a];for(let i=a.length-1;i>0;i--){const j=rand(i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
 
 function newGame(){
@@ -543,7 +555,8 @@ function newGame(){
   const pick=from[rand(from.length)];
   S.played=[...S.played,key(pick)].slice(-5000);
   const count=S.randomImps?1+rand(maxImps()):S.imps;
-  const imps=shuffle(S.players.map((_,i)=>i)).slice(0,count).sort((a,b)=>a-b);
+  const imps=pickImposters(S.players,count,S.streak);
+  S.streak=nextStreak(S.players,imps,S.streak);
   const hints=shuffle(pick.hints); // each imposter gets a different hint while there are enough
   const impHints=Object.fromEntries(imps.map((p,k)=>[p,hints[k%hints.length]]));
   G={word:pick.w,cat:pick.cat,imps,impHints,turn:0,revealed:false,timerId:null};
